@@ -2,13 +2,21 @@ dependency:
   name: galaxy
 driver:
   name: docker
-lint:
-  name: yamllint
-  options:
-    config-file: molecule/default/yamllint.yml
+lint: |
+  set -e
+  yamllint -c molecule/default/yamllint.yml .
 platforms:
-  - name: ansible-role-monica-test
+  - name: ansible-role-monica-debian9
     image: "geerlingguy/docker-debian9-ansible"
+    pre_build_image: false
+    command: ${MOLECULE_COMMAND:-""}
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    privileged: true
+    pre_build_image: true
+  - name: ansible-role-monica-centos7
+    image: "geerlingguy/docker-centos7-ansible"
+    pre_build_image: false
     command: ${MOLECULE_COMMAND:-""}
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:ro
@@ -16,6 +24,7 @@ platforms:
     pre_build_image: true
 provisioner:
   name: ansible
+  role_name: ""
   lint:
     name: ansible-lint
     options:
@@ -31,5 +40,3 @@ scenario:
   name: default
 verifier:
   name: testinfra
-  lint:
-    name: flake8

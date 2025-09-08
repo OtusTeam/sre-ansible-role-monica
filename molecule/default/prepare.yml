@@ -1,0 +1,97 @@
+---
+- name: Prepare instance for testing
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Detect distribution
+      raw: |
+        if [ -f /etc/debian_version ]; then
+          echo "debian"
+        elif [ -f /etc/redhat-release ]; then
+          echo "centos"
+        else
+          echo "unknown"
+        fi
+      register: distro_detect
+      changed_when: false
+
+    - name: debug 
+      debug: 
+        var: distro_detect.stdout
+
+    - name: Configure repositories for Debian 9
+      block:
+        - name: Configure Debian 9 archive repositories
+          raw: |
+            # Очистка существующих репозиториев
+            rm -f /etc/apt/sources.list
+            # Основные архивные репозитории
+            echo "deb [trusted=yes] http://archive.debian.org/debian/ stretch main" > /etc/apt/sources.list
+                      
+            # Отключение проверки даты валидности
+            echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until
+            echo 'APT::Get::AllowUnauthenticated "true";' >> /etc/apt/apt.conf.d/99no-check-valid-until
+          become: yes
+
+        - name: Update package cache for Debian
+          raw: apt update
+          become: yes
+          changed_when: false
+          register: apt_update
+          failed_when: apt_update.rc != 0 and apt_update.rc != 100
+      when: distro_detect.stdout == "debian\n"
+
+    - name: Configure repositories for CentOS 7
+      block:
+        - name: Add NGINX repository
+          raw: |
+            # Добавляем официальный репозиторий NGINX
+            cat > /etc/yum.repos.d/nginx.repo << 'EOF'
+            [nginx]
+            name=nginx repo
+            baseurl=http://nginx.org/packages/centos/7/$basearch/
+            gpgcheck=0
+            enabled=1
+            EOF
+          become: yes
+          changed_when: false
+
+        - name: Configure base repositories for CentOS 7
+          raw: |
+            # Резервное копирование оригинальных репозиториев
+            mkdir -p /etc/yum.repos.d/backup
+            mv /etc/yum.repos.d/*.repo /etc/yum.repos.d/backup/
+            
+            # Создание минимального базового репозитория
+            cat > /etc/yum.repos.d/base.repo << 'EOF'
+            [base]
+            name=CentOS-7 - Base
+            baseurl=http://vault.centos.org/7.9.2009/os/$basearch/
+            gpgcheck=0
+            enabled=1
+            
+            [updates]
+            name=CentOS-7 - Updates
+            baseurl=http://vault.centos.org/7.9.2009/updates/$basearch/
+            gpgcheck=0
+            enabled=1
+
+            [epel]
+            name=Extra Packages for Enterprise Linux 7 - $basearch
+            baseurl=https://archive.fedoraproject.org/pub/archive/epel/7/$basearch/
+            gpgcheck=0
+            enabled=1
+            
+            [extras]
+            name=CentOS-7 - Extras
+            baseurl=http://vault.centos.org/7.9.2009/extras/$basearch/
+            gpgcheck=0
+            enabled=1
+            EOF
+          become: yes
+
+        - name: Clean and update yum cache
+          raw: yum clean all && yum makecache
+          become: yes
+          changed_when: false
+      when: distro_detect.stdout == "centos\n"
