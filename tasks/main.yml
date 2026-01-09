@@ -1,5 +1,5 @@
 ---
-- name: install packages
+- name: Install packages for Debian/Ubuntu
   apt:
     name: "{{ item }}"
     state: present
@@ -8,6 +8,17 @@
     - git
     - apt-transport-https
     - nginx
+  when: ansible_os_family == "Debian"
+
+- name: Install packages for RedHat/AWS Linux
+  yum:
+    name:
+      - git
+      - nginx
+      - mariadb-server
+      - mariadb
+    state: present
+  when: ansible_os_family == "RedHat"
 
 - name: check out master branch
   git:
@@ -25,6 +36,7 @@
   apt_key:
     url: 'https://packages.sury.org/php/apt.gpg'
     state: present
+  when: ansible_os_family == "Debian"
 
 - name: Add sury repositories
   apt_repository:
@@ -32,8 +44,9 @@
     state: present
     update_cache: yes
     filename: 'sury'
+  when: ansible_os_family == "Debian"
 
-- name: install php dependencies
+- name: install php dependencies for Debian/Ubuntu
   apt:
     name: "{{ item }}"
     state: present
@@ -59,12 +72,42 @@
     - php-memcached
     - php-xdebug
     - php-redis
+  when: ansible_os_family == "Debian"
 
-- name: reload service php-fcgi
+- name: Install PHP for RedHat/AWS Linux
+  yum:
+    name:
+      - php
+      - php-fpm
+      - php-cli
+      - php-common
+      - php-curl
+      - php-gd
+      - php-intl
+      - php-json
+      - php-mbstring
+      - php-mysqlnd
+      - php-opcache
+      - php-pdo
+      - php-xml
+      - php-zip
+      - php-bcmath
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: reload service php-fpm for Debian
   become: true
   systemd:
     name: php7.3-fpm
     state: reloaded
+  when: ansible_os_family == "Debian"
+
+- name: Start PHP-FPM for RedHat/AWS Linux
+  systemd:
+    name: php-fpm
+    state: started
+    enabled: yes
+  when: ansible_os_family == "RedHat"
 
 - name: install composer
   include_role:
@@ -74,6 +117,7 @@
   composer:
     command: install
     working_dir: /srv/monicahq
+
 - name: prepare configuration
   template:
     src: env.j2
@@ -103,7 +147,7 @@
     state: directory
     recurse: yes
     owner: monicahq
-    group: www-data
+    group: "{{ 'www-data' if ansible_os_family == 'Debian' else 'nginx' }}"
 
 - name: Put right permissions to storage
   file:
@@ -111,14 +155,18 @@
     state: directory
     recurse: yes
     mode: g+w
+
 - name: Create nginx vhost config
   template:
     src: monicahq.conf.j2
-    dest: /etc/nginx/sites-enabled/monica.conf
+    dest: "{{ '/etc/nginx/sites-enabled/monica.conf' if ansible_os_family == 'Debian' else '/etc/nginx/conf.d/monica.conf' }}"
+
 - name: Remove default nginx configuration
   file:
     path: /etc/nginx/sites-enabled/default
     state: absent
+  when: ansible_os_family == "Debian"
+
 - name: reload service nginx
   become: true
   systemd:
