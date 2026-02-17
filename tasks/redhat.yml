@@ -1,0 +1,101 @@
+- name: Enable PHP module (CentOS 8 / RHEL 8)
+  command: dnf module enable php:{{ monica_php_version_redhat }} -y
+  args:
+    creates: /etc/dnf/modules.d/php.module   # idempotent
+  when: ansible_distribution_major_version == '8'
+
+- name: install packages (RedHat)
+  dnf:
+    name: "{{ monica_packages_redhat + monica_php_packages_redhat }}"
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: install git and nginx (RedHat)
+  dnf:
+    name:
+      - git
+      - nginx
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: check out master branch
+  git:
+    repo: 'https://github.com/monicahq/monica'
+    dest: "{{ monica_install_dir }}"
+    version: master
+
+- name: Add the user
+  user:
+    name: monicahq
+    shell: /usr/sbin/nologin
+    home: "{{ monica_install_dir }}"
+
+- name: reload php-fpm (RedHat)
+  systemd:
+    name: "{{ monica_php_service_redhat }}"
+    state: reloaded
+  when: ansible_os_family == 'RedHat'
+
+- name: install composer
+  include_role:
+    name: geerlingguy.composer
+
+- name: install composer dependencies
+  composer:
+    command: install
+    working_dir: "{{ monica_install_dir }}"
+
+- name: prepare configuration
+  template:
+    src: env.j2
+    dest: "{{ monica_install_dir }}/.env"
+
+- name: Run an initial key generation
+  command: "/usr/bin/php {{ monica_install_dir }}/artisan key:generate"
+  args:
+    chdir: "{{ monica_install_dir }}/"
+  tags: molecule-notest
+
+- name: Run an initial migration
+  command: "/usr/bin/php {{ monica_install_dir }}/artisan setup:production --force"
+  args:
+    chdir: "{{ monica_install_dir }}/"
+  tags: molecule-notest
+
+- name: Place a scheduler cron job
+  cron:
+    user: monicahq
+    name: "scheduler"
+    job: "/usr/bin/php {{ monica_install_dir }}/artisan schedule:run"
+
+- name: Recursively change ownership (RedHat)
+  file:
+    path: "{{ monica_install_dir }}"
+    state: directory
+    recurse: yes
+    owner: monicahq
+    group: "{{ monica_web_group_redhat }}"
+
+- name: Put right permissions to storage
+  file:
+    path: "{{ monica_install_dir }}/storage"
+    state: directory
+    recurse: yes
+    mode: g+w
+
+- name: Create nginx vhost config
+  template:
+    src: monicahq.conf.j2
+    dest: /etc/nginx/conf.d/monica.conf
+
+- name: Remove default nginx configuration if exists
+  file:
+    path: /etc/nginx/conf.d/default.conf
+    state: absent
+  ignore_errors: yes
+
+- name: reload nginx (RedHat)
+  systemd:
+    name: nginx
+    state: reloaded
+  when: ansible_os_family == 'RedHat'

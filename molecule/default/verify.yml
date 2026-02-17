@@ -1,0 +1,48 @@
+---
+- name: Verify Monica installation
+  hosts: all
+  gather_facts: no
+  tasks:
+    - name: Check if web server is running
+      service_facts:
+      register: service_info
+      assert:
+        that:
+          - "'{{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}' in service_info.ansible_facts.services"
+          - "service_info.ansible_facts.services['{{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}'].state == 'running'"
+        fail_msg: "Web server is not running"
+        success_msg: "Web server is running"
+
+    - name: Check Monica directory exists
+      stat:
+        path: "{{ monica_install_dir }}"
+      register: dir_stat
+      assert:
+        that: dir_stat.stat.exists
+        fail_msg: "Monica install directory does not exist"
+
+    - name: Smoke test Monica web access
+      uri:
+        url: "http://localhost"
+        return_content: yes
+      register: web_response
+      until: web_response.status == 200
+      retries: 5
+      delay: 2
+      assert:
+        that: "'Monica' in web_response.content"
+        fail_msg: "Monica web page not accessible or incorrect content"
+
+    - name: Assert DB packages installed (Debian)
+      command: dpkg -l mariadb-server
+      when: ansible_os_family == 'Debian'
+      register: db_check_deb
+      changed_when: false
+      failed_when: db_check_deb.rc != 0
+
+    - name: Assert DB packages installed (RedHat)
+      command: rpm -q mariadb-server
+      when: ansible_os_family == 'RedHat'
+      register: db_check_rh
+      changed_when: false
+      failed_when: db_check_rh.rc != 0
