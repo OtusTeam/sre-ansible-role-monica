@@ -1,0 +1,99 @@
+---
+- name: Install base packages (Debian)
+  apt:
+    name: "{{ monica_base_packages_debian }}"
+    state: present
+    update_cache: yes
+  notify: Reload Nginx
+
+- name: Install sury key (Debian)
+  apt_key:
+    url: 'https://packages.sury.org/php/apt.gpg'
+    state: present
+
+- name: Add sury repositories (Debian)
+  apt_repository:
+    repo: "deb https://packages.sury.org/php/ {{ ansible_distribution_release }} main"
+    state: present
+    filename: 'php-sury'
+    update_cache: yes
+
+- name: Install PHP dependencies (Debian)
+  apt:
+    name: "{{ monica_php_packages_debian }}"
+    state: present
+    update_cache: yes
+  notify: Reload PHP-FPM
+
+- name: Check out master branch
+  git:
+    repo: 'https://github.com/monicahq/monica'
+    dest: "{{ monica_install_dir }}"
+    version: master
+
+- name: Add the user
+  user:
+    name: monicahq
+    shell: /usr/sbin/nologin
+    home: "{{ monica_install_dir }}"
+
+- name: Install composer
+  include_role:
+    name: geerlingguy.composer
+
+- name: Install composer dependencies
+  composer:
+    command: install
+    working_dir: "{{ monica_install_dir }}"
+
+- name: Prepare configuration
+  template:
+    src: env.j2
+    dest: "{{ monica_install_dir }}/.env"
+  notify: Reload Nginx
+
+- name: Run an initial key generation
+  command: "php {{ monica_install_dir }}/artisan key:generate"
+  args:
+    chdir: "{{ monica_install_dir }}"
+  tags: molecule-notest
+  changed_when: false
+
+- name: Run an initial migration
+  command: "php {{ monica_install_dir }}/artisan setup:production --force"
+  args:
+    chdir: "{{ monica_install_dir }}"
+  tags: molecule-notest
+
+- name: Place a scheduler cron job
+  cron:
+    user: monicahq
+    name: "scheduler"
+    job: "php {{ monica_install_dir }}/artisan schedule:run >> /dev/null 2>&1"
+
+- name: Recursively change ownership of a directory
+  file:
+    path: "{{ monica_install_dir }}"
+    state: directory
+    recurse: yes
+    owner: monicahq
+    group: "{{ monica_web_group_debian }}"
+
+- name: Put right permissions to storage
+  file:
+    path: "{{ monica_install_dir }}/storage"
+    state: directory
+    recurse: yes
+    mode: '0775'
+
+- name: Create nginx vhost config
+  template:
+    src: monicahq.conf.j2
+    dest: /etc/nginx/sites-enabled/monica.conf
+  notify: Reload Nginx
+
+- name: Remove default nginx configuration
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx

@@ -1,0 +1,10 @@
+---
+- name: Reload PHP-FPM
+  systemd:
+    name: "{{ monica_php_service_debian if ansible_os_family == 'Debian' else monica_php_service_redhat }}"
+    state: reloaded
+
+- name: Reload Nginx
+  systemd:
+    name: nginx
+    state: reloaded
