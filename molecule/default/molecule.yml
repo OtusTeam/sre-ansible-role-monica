@@ -1,42 +1,60 @@
+---
 dependency:
   name: galaxy
+  options:
+    requirements-file: requirements.yml
+
+role_name_check: 1
+
 driver:
   name: docker
-lint:
-  name: yamllint
-  options:
-    config-file: molecule/default/yamllint.yml
+
+lint: |
+  set -e
+  yamllint .
+  ansible-lint
+
 platforms:
-  - name: ansible-role-monica-test
-    image: "geerlingguy/docker-debian9-ansible"
-    command: ${MOLECULE_COMMAND:-""}
+  - name: debian11
+    image: geerlingguy/docker-debian11-ansible
+    command: /lib/systemd/systemd
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:ro
     privileged: true
     pre_build_image: true
-  - name: centos8
-    image: "geerlingguy/docker-centos8-ansible"
-    command: ${MOLECULE_COMMAND:-""}
+  - name: rocky8
+    image: geerlingguy/docker-rockylinux8-ansible
+    command: /usr/sbin/init
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:ro
     privileged: true
     pre_build_image: true
+
 provisioner:
   name: ansible
   lint:
     name: ansible-lint
     options:
-      exclude:
-        - molecule/default/playbook.yml
       x:
-        - 204  # Lines should be no longer than 160 chars
-        - 403  # Package installs should not use latest
-        - 502  # All tasks should be named
+        - 204  # Lines too long
+        - 403  # No latest
+        - 502  # Name tasks
   playbooks:
-    converge: ${MOLECULE_PLAYBOOK:-playbook.yml}
+    converge: converge.yml
+
 scenario:
   name: default
+  test_sequence:
+    - destroy
+    - dependency
+    - syntax
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - side_effect
+    - verify
+    - destroy
+
 verifier:
-  name: testinfra
-  lint:
-    name: flake8
+  name: ansible

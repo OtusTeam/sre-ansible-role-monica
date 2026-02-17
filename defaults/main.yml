@@ -1,18 +1,62 @@
 ---
-monica_web_server: 'apache'
+# Defaults for Monica role
+
+monica_install_dir: '/srv/monicahq'
+monica_web_server: 'nginx'
+monica_php_version_debian: '8.2'
+monica_php_version_redhat: '8.1'
+monica_php_service_debian: 'php{{ monica_php_version_debian }}-fpm'
+monica_php_service_redhat: 'php-fpm'
+monica_web_user_debian: 'www-data'
+monica_web_group_debian: 'www-data'
+monica_web_user_redhat: 'nginx'
+monica_web_group_redhat: 'nginx'
 monica_db_type: 'mysql'
-monica_install_dir: '/var/www/monica'
+monica_app_key: 'some-random-key'
 
-packages_debian:
-  - apache2
+# Пакеты для установки (основные)
+monica_base_packages_debian:
+  - git
+  - apt-transport-https
+  - nginx
+monica_base_packages_redhat:
+  - git
+  - nginx
+
+# PHP расширения (требуемые Monica: bcmath, curl, gd, intl, mbstring, mysql, opcache, soap, xml, zip, gmp + extras)
+monica_php_packages_debian:
+  - 'php{{ monica_php_version_debian }}'
+  - 'php{{ monica_php_version_debian }}-cli'
+  - 'php{{ monica_php_version_debian }}-intl'
+  - 'php{{ monica_php_version_debian }}-fpm'
+  - 'php{{ monica_php_version_debian }}-curl'
+  - 'php{{ monica_php_version_debian }}-gd'
+  - 'php{{ monica_php_version_debian }}-mysql'
+  - 'php{{ monica_php_version_debian }}-opcache'
+  - 'php{{ monica_php_version_debian }}-mbstring'
+  - 'php{{ monica_php_version_debian }}-soap'
+  - 'php{{ monica_php_version_debian }}-xml'
+  - 'php{{ monica_php_version_debian }}-zip'
+  - 'php{{ monica_php_version_debian }}-gmp'
+  - 'php{{ monica_php_version_debian }}-bcmath'
+  - php-memcached
+  - php-redis
+  - php-xdebug
+monica_php_packages_redhat:
   - php
-  - php-mysql
-  - mariadb-server
-packages_redhat:
-  - httpd
-  - php
+  - php-cli
+  - php-intl
+  - php-fpm
+  - php-curl
+  - php-gd
   - php-mysqlnd
-  - mariadb-server
-
-service_name_debian: 'apache2'
-service_name_redhat: 'httpd'
+  - php-opcache
+  - php-mbstring
+  - php-soap
+  - php-xml
+  - php-zip
+  - php-gmp
+  - php-bcmath
+  - php-pecl-memcached
+  - php-pecl-redis5
+  - php-pecl-xdebug3

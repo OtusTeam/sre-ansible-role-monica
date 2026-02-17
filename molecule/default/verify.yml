@@ -1,48 +1,113 @@
 ---
 - name: Verify Monica installation
   hosts: all
-  gather_facts: no
+  gather_facts: yes
   tasks:
-    - name: Check if web server is running
+    - name: Assert key variables are defined
+      assert:
+        that:
+          - monica_install_dir is defined
+          - monica_php_version_debian is defined or monica_php_version_redhat is defined
+          - monica_web_server == 'nginx'
+        fail_msg: "Key variables are not defined"
+        success_msg: "Key variables are defined"
+
+    - name: Check if Nginx is running
       service_facts:
       register: service_info
       assert:
         that:
-          - "'{{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}' in service_info.ansible_facts.services"
-          - "service_info.ansible_facts.services['{{ 'apache2' if ansible_os_family == 'Debian' else 'httpd' }}'].state == 'running'"
-        fail_msg: "Web server is not running"
-        success_msg: "Web server is running"
+          - "'nginx' in service_info.ansible_facts.services"
+          - "service_info.ansible_facts.services['nginx'].state == 'running'"
+        fail_msg: "Nginx is not running"
+        success_msg: "Nginx is running"
+
+    - name: Check if PHP-FPM is running
+      service_facts:
+      register: service_info_php
+      assert:
+        that:
+          - "'{{ monica_php_service_debian if ansible_os_family == 'Debian' else monica_php_service_redhat }}' in service_info_php.ansible_facts.services"
+          - "service_info_php.ansible_facts.services['{{ monica_php_service_debian if ansible_os_family == 'Debian' else monica_php_service_redhat }}'].state == 'running'"
+        fail_msg: "PHP-FPM is not running"
+        success_msg: "PHP-FPM is running"
 
     - name: Check Monica directory exists
       stat:
         path: "{{ monica_install_dir }}"
       register: dir_stat
       assert:
-        that: dir_stat.stat.exists
-        fail_msg: "Monica install directory does not exist"
+        that: dir_stat.stat.exists and dir_stat.stat.isdir
+        fail_msg: "Monica install directory does not exist or is not a directory"
+
+    - name: Check Monica .env file exists
+      stat:
+        path: "{{ monica_install_dir }}/.env"
+      register: env_stat
+      assert:
+        that: env_stat.stat.exists and env_stat.stat.isreg
+        fail_msg: "Monica .env file does not exist"
+
+    - name: Check storage permissions (group writable)
+      stat:
+        path: "{{ monica_install_dir }}/storage"
+      register: storage_stat
+      assert:
+        that:
+          - storage_stat.stat.exists
+          - storage_stat.stat.pw_name == 'monicahq'
+          - storage_stat.stat.gr_name == '{{ monica_web_group_debian if ansible_os_family == "Debian" else monica_web_group_redhat }}'
+          - storage_stat.stat.mode == '0775'  # rwxrwxr-x
+        fail_msg: "Storage directory permissions are incorrect"
+        success_msg: "Storage directory permissions are correct"
+
+    - name: Check user monicahq exists
+      command: id monicahq
+      register: user_check
+      changed_when: false
+      failed_when: user_check.rc != 0
+      assert:
+        that: "'uid' in user_check.stdout"
+        fail_msg: "User monicahq does not exist"
+
+    - name: Check cron job for scheduler exists
+      command: crontab -u monicahq -l
+      register: cron_check
+      changed_when: false
+      assert:
+        that: "'artisan schedule:run' in cron_check.stdout"
+        fail_msg: "Scheduler cron job does not exist"
+        success_msg: "Scheduler cron job exists"
+
+    - name: Check Composer dependencies installed (presence of vendor dir)
+      stat:
+        path: "{{ monica_install_dir }}/vendor"
+      register: vendor_stat
+      assert:
+        that: vendor_stat.stat.exists and vendor_stat.stat.isdir
+        fail_msg: "Composer dependencies not installed (vendor dir missing)"
+
+    - name: Role-specific test - Check Artisan works
+      command: php {{ monica_install_dir }}/artisan --version
+      register: artisan_version
+      changed_when: false
+      assert:
+        that: "'Laravel Framework' in artisan_version.stdout"
+        fail_msg: "Artisan is not functional"
+        success_msg: "Artisan is functional"
 
     - name: Smoke test Monica web access
       uri:
         url: "http://localhost"
         return_content: yes
+        status_code: 200
       register: web_response
       until: web_response.status == 200
-      retries: 5
-      delay: 2
+      retries: 10
+      delay: 3
       assert:
-        that: "'Monica' in web_response.content"
+        that:
+          - "'Monica' in web_response.content"
+          - "'Personal CRM' in web_response.content"
         fail_msg: "Monica web page not accessible or incorrect content"
-
-    - name: Assert DB packages installed (Debian)
-      command: dpkg -l mariadb-server
-      when: ansible_os_family == 'Debian'
-      register: db_check_deb
-      changed_when: false
-      failed_when: db_check_deb.rc != 0
-
-    - name: Assert DB packages installed (RedHat)
-      command: rpm -q mariadb-server
-      when: ansible_os_family == 'RedHat'
-      register: db_check_rh
-      changed_when: false
-      failed_when: db_check_rh.rc != 0
+        success_msg: "Monica web page is accessible"
