@@ -8,4 +8,8 @@
           on {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}
 
     - import_role:
+<<<<<<< HEAD
+        name: ansible-role-{{ cookiecutter.setup_name }}
+=======
         name: ansible-role-monica
+>>>>>>> upstream/master

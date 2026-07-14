@@ -7,7 +7,11 @@ lint:
   options:
     config-file: molecule/default/yamllint.yml
 platforms:
+<<<<<<< HEAD
+  - name: ansible-role-test
+=======
   - name: ansible-role-monica-test
+>>>>>>> upstream/master
     image: "geerlingguy/docker-debian9-ansible"
     command: ${MOLECULE_COMMAND:-""}
     volumes:

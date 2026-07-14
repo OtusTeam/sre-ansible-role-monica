@@ -1,3 +1,9 @@
+<<<<<<< HEAD
+- Role install dedcon server on Ubuntu 20.04
+
+- Dockerfile contain dockerized server
+
+=======
 Monica Crm Role
 =========
 [![Galaxy](https://img.shields.io/badge/galaxy-kevit.monica-blue.svg?style=flat)](https://galaxy.ansible.com/kevit/monica)
@@ -34,3 +40,4 @@ License
 -------
 
 Apache 2.0
+>>>>>>> upstream/master

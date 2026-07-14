@@ -1,9 +1,17 @@
 galaxy_info:
+<<<<<<< HEAD
+  role_name: ansible-role-{{cookiecutter.setup_name | lower | replace(' ', '_')}}
+  author: kevit
+  description: This role install {{cookiecutter.setup_name}}
+  company: White Horse LLC
+  license: MIT
+=======
   role_name: ansible-role-monica
   author: kevit
   description: Install and maintain Monica CRM
   company: Acme, Inc.
   license: Apache 2.0
+>>>>>>> upstream/master
   min_ansible_version: 2.7
 
   platforms:
